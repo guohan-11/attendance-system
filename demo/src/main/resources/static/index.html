@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>业务员考勤管理系统</title>
+    <link rel="stylesheet" href="https://unpkg.com/element-ui/lib/theme-chalk/index.css">
+    <script src="https://unpkg.com/vue@2/dist/vue.js"></script>
+    <script src="https://unpkg.com/element-ui/lib/index.js"></script>
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="//webapi.amap.com/maps?v=2.0&key=78c7659ec636093aaf40dbae0d50d01f"></script>
+    <script type="text/javascript">
+        window._AMapSecurityConfig = {
+            securityJsCode: '09755911600cc503957d00fed7ea3ba9'   // 在控制台 Key 详情中可找到
+        };
+    </script>
+</head>
+<body>
+<div id="app">
+    <el-container>
+        <el-header style="background:#409EFF;color:white;display:flex;align-items:center;">
+            <span style="font-size:24px;">📋 业务员考勤系统</span>
+            <span style="margin-left:20px;font-size:16px;">欢迎，{{user.username}}</span>
+            <el-button type="text" style="color:white;margin-left:auto;" @click="logout">退出</el-button>
+        </el-header>
+        <el-container>
+            <el-aside width="200px" style="background:#f5f7fa;">
+                <el-menu default-active="1" @select="handleMenuSelect">
+                    <el-menu-item index="1">🏠 打卡</el-menu-item>
+                    <el-menu-item index="2">📋 我的记录</el-menu-item>
+                    <el-menu-item index="3" v-if="user.role==='admin'">👥 人员管理</el-menu-item>
+                    <el-menu-item index="4" v-if="user.role==='admin'">📟 设备管理</el-menu-item>
+                    <el-menu-item index="5" v-if="user.role==='admin'">⚙️ 奖惩规则</el-menu-item>
+                    <el-menu-item index="6" v-if="user.role==='admin'">📊 报表</el-menu-item>
+                </el-menu>
+            </el-aside>
+            <el-main>
+                <!-- 1. 打卡 -->
+                <div v-if="activeIndex==='1'">
+                    <h3>打卡</h3>
+                    <el-radio-group v-model="clockType">
+                        <el-radio label="1">上班</el-radio>
+                        <el-radio label="2">下班</el-radio>
+                        <el-radio label="3">外勤</el-radio>
+                    </el-radio-group>
+                    <el-button type="primary" @click="doClock">打卡</el-button>
+                    <!-- 人脸识别摄像头区域 -->
+                    <div v-if="showClockCamera" style="margin-top:20px;border:1px solid #ddd;border-radius:8px;padding:10px;background:#f9f9f9;">
+                        <video id="clockVideo" width="100%" autoplay muted style="border-radius:4px;max-height:300px;"></video>
+                        <p style="margin-top:8px;color:#666;font-size:14px;">
+                            <span v-if="isRecognizing">🔄 正在识别...</span>
+                            <span v-else>请将面部对准摄像头</span>
+                        </p>
+                    </div>
+                    <el-alert v-if="clockResult" :title="clockResult" type="success" show-icon></el-alert>
+                </div>
+                <!-- 2. 我的记录 -->
+                <div v-if="activeIndex==='2'">
+                    <h3>我的打卡记录</h3>
+                    <el-table :data="records" style="width:100%">
+                        <el-table-column prop="clockTime" label="时间"></el-table-column>
+                        <el-table-column prop="clockType" label="类型" :formatter="formatType"></el-table-column>
+                        <el-table-column prop="attStatus" label="状态" :formatter="formatStatus"></el-table-column>
+                    </el-table>
+                </div>
+                <!-- 3. 人员管理 -->
+                <div v-if="activeIndex==='3' && user.role==='admin'">
+                    <h3>人员管理</h3>
+                    <el-button @click="showAddEmp=true">新增</el-button>
+                    <el-table :data="empList" style="width:100%">
+                        <el-table-column prop="jobNo" label="工号"></el-table-column>
+                        <el-table-column prop="empName" label="姓名"></el-table-column>
+                        <el-table-column prop="phone" label="手机"></el-table-column>
+                        <el-table-column label="操作">
+                            <template slot-scope="scope">
+                                <el-button size="small" @click="editEmp(scope.row)">编辑</el-button>
+                                <el-button size="small" type="danger" @click="deleteEmp(scope.row.id)">删除</el-button>
+                                <el-button size="small" type="success" @click="openFaceRegister(scope.row.id)">注册人脸</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <!-- 新增/编辑对话框 -->
+                    <el-dialog :title="editEmpForm.id?'编辑':'新增'" :visible.sync="showAddEmp">
+                        <el-form :model="editEmpForm">
+                            <el-form-item label="工号"><el-input v-model="editEmpForm.jobNo"></el-input></el-form-item>
+                            <el-form-item label="姓名"><el-input v-model="editEmpForm.empName"></el-input></el-form-item>
+                            <el-form-item label="手机"><el-input v-model="editEmpForm.phone"></el-input></el-form-item>
+                        </el-form>
+                        <div slot="footer">
+                            <el-button @click="showAddEmp=false">取消</el-button>
+                            <el-button type="primary" @click="saveEmp">保存</el-button>
+                        </div>
+                    </el-dialog>
+                    <!-- 人脸注册对话框 -->
+                    <el-dialog title="注册人脸" :visible.sync="showFaceRegister" width="40%" @close="closeCamera">
+                        <div>
+                            <video id="faceVideo" width="100%" autoplay muted></video>
+                            <canvas id="faceCanvas" style="display:none;"></canvas>
+                            <div style="margin-top:10px;">
+                                <el-button type="primary" @click="captureAndRegister" :loading="isRegistering">拍照注册</el-button>
+                                <el-button @click="showFaceRegister=false">取消</el-button>
+                            </div>
+                            <el-alert v-if="registerResult" :title="registerResult" type="success" show-icon></el-alert>
+                        </div>
+                    </el-dialog>
+                </div>
+                <!-- 4. 设备管理 -->
+                <div v-if="activeIndex==='4' && user.role==='admin'">
+                    <h3>设备管理</h3>
+                    <el-button @click="showAddDevice=true">新增</el-button>
+                    <el-table :data="deviceList">
+                        <el-table-column prop="deviceNo" label="设备编号"></el-table-column>
+                        <el-table-column prop="deviceName" label="设备名称"></el-table-column>
+                        <el-table-column prop="status" label="状态" :formatter="formatDeviceStatus"></el-table-column>
+                        <el-table-column label="操作">
+                            <template slot-scope="scope">
+                                <el-button size="small" @click="editDevice(scope.row)">编辑</el-button>
+                                <el-button size="small" type="danger" @click="deleteDevice(scope.row.id)">删除</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <el-dialog :title="editDeviceForm.id?'编辑':'新增'" :visible.sync="showAddDevice">
+                        <el-form :model="editDeviceForm">
+                            <el-form-item label="设备编号"><el-input v-model="editDeviceForm.deviceNo"></el-input></el-form-item>
+                            <el-form-item label="设备名称"><el-input v-model="editDeviceForm.deviceName"></el-input></el-form-item>
+                            <el-form-item label="状态">
+                                <el-select v-model="editDeviceForm.status">
+                                    <el-option label="离线" :value="0"></el-option>
+                                    <el-option label="在线" :value="1"></el-option>
+                                    <el-option label="故障" :value="2"></el-option>
+                                </el-select>
+                            </el-form-item>
+                        </el-form>
+                        <div slot="footer">
+                            <el-button @click="showAddDevice=false">取消</el-button>
+                            <el-button type="primary" @click="saveDevice">保存</el-button>
+                        </div>
+                    </el-dialog>
+                </div>
+                <!-- 5. 奖惩规则 -->
+                <div v-if="activeIndex==='5' && user.role==='admin'">
+                    <h3>奖惩规则</h3>
+                    <el-button @click="showAddRule=true">新增</el-button>
+                    <el-table :data="ruleList">
+                        <el-table-column prop="ruleName" label="规则名称"></el-table-column>
+                        <el-table-column prop="ruleType" label="类型" :formatter="formatRuleType"></el-table-column>
+                        <el-table-column prop="triggerValue" label="触发值"></el-table-column>
+                        <el-table-column prop="money" label="金额"></el-table-column>
+                        <el-table-column label="操作">
+                            <template slot-scope="scope">
+                                <el-button size="small" @click="editRule(scope.row)">编辑</el-button>
+                                <el-button size="small" type="danger" @click="deleteRule(scope.row.id)">删除</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <el-dialog :title="editRuleForm.id?'编辑':'新增'" :visible.sync="showAddRule">
+                        <el-form :model="editRuleForm">
+                            <el-form-item label="规则名称"><el-input v-model="editRuleForm.ruleName"></el-input></el-form-item>
+                            <el-form-item label="类型">
+                                <el-select v-model="editRuleForm.ruleType">
+                                    <el-option label="迟到" :value="1"></el-option>
+                                    <el-option label="早退" :value="2"></el-option>
+                                    <el-option label="缺卡" :value="3"></el-option>
+                                    <el-option label="旷工" :value="4"></el-option>
+                                    <el-option label="全勤" :value="5"></el-option>
+                                </el-select>
+                            </el-form-item>
+                            <el-form-item label="触发值"><el-input v-model="editRuleForm.triggerValue"></el-input></el-form-item>
+                            <el-form-item label="金额"><el-input v-model="editRuleForm.money"></el-input></el-form-item>
+                        </el-form>
+                        <div slot="footer">
+                            <el-button @click="showAddRule=false">取消</el-button>
+                            <el-button type="primary" @click="saveRule">保存</el-button>
+                        </div>
+                    </el-dialog>
+                </div>
+                <!-- 6. 报表 -->
+                <div v-if="activeIndex==='6' && user.role==='admin'">
+                    <h3>考勤报表</h3>
+                    <el-form inline>
+                        <el-form-item label="员工工号">
+                            <el-input v-model="reportJobNo" placeholder="输入工号"></el-input>
+                        </el-form-item>
+                        <el-form-item label="月份">
+                            <el-input v-model="reportMonth" placeholder="2026-07"></el-input>
+                        </el-form-item>
+                        <el-button type="primary" @click="fetchReport">查询</el-button>
+                    </el-form>
+                    <el-table :data="reportData">
+                        <el-table-column prop="month" label="月份"></el-table-column>
+                        <el-table-column prop="normal" label="正常"></el-table-column>
+                        <el-table-column prop="late" label="迟到"></el-table-column>
+                        <el-table-column prop="absent" label="旷工"></el-table-column>
+                        <el-table-column prop="total" label="总次数"></el-table-column>
+                    </el-table>
+                </div>
+            </el-main>
+            <!-- 地图显示对话框 -->
+            <el-dialog title="打卡位置" :visible.sync="mapVisible" width="70%" @opened="initMap" @closed="destroyMap">
+                <div id="mapContainer" style="width:100%;height:400px;"></div>
+                <p style="margin-top:10px;color:#666;">📍 {{ mapAddress }}</p>
+            </el-dialog>
+        </el-container>
+    </el-container>
+
+    <!-- 登录对话框 -->
+    <el-dialog title="登录" :visible.sync="loginVisible" :close-on-click-modal="false">
+        <el-form :model="loginForm">
+            <el-form-item label="用户名">
+                <el-input v-model="loginForm.username"></el-input>
+            </el-form-item>
+            <el-form-item label="密码">
+                <el-input type="password" v-model="loginForm.password"></el-input>
+            </el-form-item>
+        </el-form>
+        <div slot="footer">
+            <el-button type="primary" @click="doLogin">登录</el-button>
+        </div>
+    </el-dialog>
+</div>
+
+<script>
+    new Vue({
+        el: '#app',
+        data() {
+            return {
+                // 原有变量
+                // ========== 人脸打卡相关 ==========
+                showClockCamera: false,      // ✅ 控制打卡摄像头显示
+                isRecognizing: false,        // ✅ 识别中状态（按钮loading）
+
+                // ========== 人脸注册相关 ==========
+                showFaceRegister: false,     // 控制人脸注册对话框
+                registerEmpId: null,         // 当前注册的员工ID
+                isRegistering: false,        // 注册按钮加载状态
+                registerResult: '',          // ✅ 注册结果提示（必须添加！）
+
+                loginVisible: true,
+                loginForm: { username: '', password: '' },
+                user: {},
+                activeIndex: '1',
+                clockType: '1',
+                clockResult: '',
+                records: [],
+                empList: [],
+                deviceList: [],
+                ruleList: [],
+                reportData: [],
+                reportJobNo: '',
+                reportMonth: '',
+                showAddEmp: false,
+                editEmpForm: {},
+                showAddDevice: false,
+                editDeviceForm: {},
+                showAddRule: false,
+                editRuleForm: {},
+                // 新增的地图相关变量
+                mapVisible: false,
+                mapLng: 0,
+                mapLat: 0,
+                mapAddress: '',
+                mapInstance: null
+            };
+        },
+        methods: {
+            // ==================== 登录 ====================
+            doLogin() {
+                axios.post('/api/auth/login', this.loginForm).then(res => {
+                    if (res.data.code === 200) {
+                        this.user = res.data.data;
+                        this.loginVisible = false;
+                        this.$message.success('登录成功');
+                        this.fetchRecords();
+                        if (this.user.role === 'admin') {
+                            this.fetchEmpList();   // ✅ 注意是 fetchEmpList
+                            this.fetchDeviceList();
+                            this.fetchRuleList();
+                        }
+                    } else {
+                        this.$message.error(res.data.msg);
+                    }
+                });
+            },
+
+            logout() {
+                this.user = {};
+                this.loginVisible = true;
+            },
+
+            // ==================== 菜单切换 ====================
+            handleMenuSelect(index) {
+                this.activeIndex = index;
+                if (index === '2') this.fetchRecords();
+                if (index === '3' && this.user.role === 'admin') {
+                    this.fetchEmpList();   // ✅ 不是 fetchEmplist
+                }
+                if (index === '4' && this.user.role === 'admin') {
+                    this.fetchDeviceList();
+                }
+                if (index === '5' && this.user.role === 'admin') {
+                    this.fetchRuleList();
+                }
+            },
+
+            // ==================== 数据获取 ====================
+            fetchRecords() {
+                const jobNo = this.user.jobNo || 'S001';
+                axios.get('/api/record/my?jobNo=' + jobNo).then(res => {
+                    this.records = res.data.data || [];
+                });
+            },
+
+            fetchEmpList() {
+                axios.get('/api/emp/list').then(res => {
+                    this.empList = res.data.data || [];
+                    console.log('人员列表:', this.empList);
+                }).catch(err => {
+                    console.error('获取人员列表失败', err);
+                });
+            },
+
+            fetchDeviceList() {
+                axios.get('/api/device/list').then(res => {
+                    this.deviceList = res.data.data || [];
+                    console.log('设备列表:', this.deviceList);
+                });
+            },
+
+            fetchRuleList() {
+                axios.get('/api/rule/list').then(res => {
+                    this.ruleList = res.data.data || [];
+                    console.log('规则列表:', this.ruleList);
+                });
+            },
+
+            // ==================== 人脸识别模型加载 ====================
+
+
+            // ==================== 人脸注册 ====================
+            // ✅ 替换为新版（不再调用 startCamera）
+            openFaceRegister(empId) {
+                this.registerEmpId = empId;
+                this.showFaceRegister = true;
+                this.registerResult = '';
+                this.$nextTick(() => {
+                    this.startCameraForRegister();
+                });
+            },
+            // ✅ 新增
+            async startCameraForRegister() {
+                const video = document.getElementById('faceVideo');
+                if (!video) return;
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }
+                    });
+                    video.srcObject = stream;
+                    await video.play();
+                } catch (err) {
+                    this.$message.error('摄像头启动失败: ' + err.message);
+                }
+            },
+
+
+
+            // ✅ 替换为截图上传版本
+            async captureAndRegister() {
+                if (this.isRegistering) return;
+                this.isRegistering = true;
+                this.registerResult = '';
+                const video = document.getElementById('faceVideo');
+                if (!video || video.readyState < 2) {
+                    this.$message.warning('摄像头未就绪');
+                    this.isRegistering = false;
+                    return;
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(video, 0, 0);
+                canvas.toBlob(async (blob) => {
+                    const formData = new FormData();
+                    formData.append('file', blob, 'face.jpg');
+                    formData.append('empId', this.registerEmpId);
+                    try {
+                        const res = await axios.post('/api/face/register', formData, {
+                            headers: { 'Content-Type': 'multipart/form-data' }
+                        });
+                        if (res.data.code === 200) {
+                            this.registerResult = '✅ 人脸注册成功！';
+                            this.$message.success('人脸注册成功');
+                            setTimeout(() => {
+                                this.showFaceRegister = false;
+                                this.closeCamera();
+                            }, 1500);
+                        } else {
+                            this.$message.error('注册失败: ' + res.data.msg);
+                            this.registerResult = '❌ ' + res.data.msg;
+                        }
+                    } catch (err) {
+                        this.$message.error('注册请求失败');
+                        this.registerResult = '❌ 注册失败，请重试';
+                    }
+                    this.isRegistering = false;
+                }, 'image/jpeg');
+            },
+
+            closeCamera() {
+                const video = document.getElementById('faceVideo');
+                if (video && video.srcObject) {
+                    video.srcObject.getTracks().forEach(track => track.stop());
+                    video.srcObject = null;
+                }
+            },
+
+            // ==================== 🔥 核心：人脸识别 + 定位打卡（整合版） ====================
+
+            /**
+             * 打卡主入口：先人脸识别，再定位打卡
+             */
+            // ✅ 替换为截图上传打卡版本
+            async doClock() {
+                if (this.isRecognizing) return;
+                this.showClockCamera = true;
+                this.isRecognizing = true;
+                this.clockResult = '请面对摄像头，3秒后自动拍照...';
+                this.$nextTick(async () => {
+                    const video = document.getElementById('clockVideo');
+                    if (!video) {
+                        this.$message.error('视频元素未找到');
+                        this.showClockCamera = false;
+                        this.isRecognizing = false;
+                        return;
+                    }
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: 'user' }
+                        });
+                        video.srcObject = stream;
+                        await video.play();
+                        setTimeout(async () => {
+                            const canvas = document.createElement('canvas');
+                            canvas.width = video.videoWidth;
+                            canvas.height = video.videoHeight;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(video, 0, 0);
+                            stream.getTracks().forEach(t => t.stop());
+                            this.showClockCamera = false;
+                            this.isRecognizing = false;
+                            canvas.toBlob(async (blob) => {
+                                const formData = new FormData();
+                                formData.append('file', blob, 'clock.jpg');
+                                formData.append('clockType', this.clockType);
+                                try {
+                                    const res = await axios.post('/api/face/clock', formData, {
+                                        headers: { 'Content-Type': 'multipart/form-data' }
+                                    });
+                                    if (res.data.code === 200) {
+                                        this.clockResult = '✅ ' + res.data.msg + '，正在获取位置...';
+                                        this.doLocationClock();
+                                    } else {
+                                        this.$message.error('打卡失败: ' + res.data.msg);
+                                        this.clockResult = '❌ ' + res.data.msg;
+                                    }
+                                } catch (err) {
+                                    this.$message.error('人脸识别请求失败');
+                                    this.clockResult = '❌ 识别失败，请重试';
+                                }
+                            }, 'image/jpeg');
+                        }, 3000);
+                    } catch (err) {
+                        this.$message.error('摄像头打开失败');
+                        this.showClockCamera = false;
+                        this.isRecognizing = false;
+                    }
+                });
+            },
+
+            // ✅ 保留不变
+            closeCamera() {
+                const video = document.getElementById('faceVideo');
+                if (video && video.srcObject) {
+                    video.srcObject.getTracks().forEach(track => track.stop());
+                    video.srcObject = null;
+                }
+            },
+
+            // ==================== 高德地图定位打卡（原 doClock 重命名） ====================
+
+            doLocationClock() {
+                // 检查是否有高德地图
+                if (typeof AMap === 'undefined') {
+                    this.$message.warning('高德地图未加载，使用模拟位置');
+                    this.submitClock(117.085217, 39.094213, '模拟地址');
+                    return;
+                }
+
+                AMap.plugin('AMap.Geolocation', () => {
+                    const geolocation = new AMap.Geolocation({
+                        enableHighAccuracy: true,
+                        timeout: 10000
+                    });
+                    geolocation.getCurrentPosition((status, result) => {
+                        if (status === 'complete') {
+                            const lng = result.position.getLng();
+                            const lat = result.position.getLat();
+                            this.reverseGeocode(lng, lat);
+                        } else {
+                            this.$message.error('定位失败: ' + result.message);
+                            this.submitClock(116.397, 39.908, '默认地址');
+                        }
+                    });
+                });
+            },
+
+            /**
+             * 逆地理编码
+             */
+            reverseGeocode(lng, lat) {
+                AMap.plugin('AMap.Geocoder', () => {
+                    const geocoder = new AMap.Geocoder({ city: '全国' });
+                    geocoder.getAddress([lng, lat], (status, result) => {
+                        let address = '';
+                        if (status === 'complete' && result.info === 'OK') {
+                            address = result.regeocode.formattedAddress;
+                        } else {
+                            console.error('逆地理编码失败:', result);
+                            address = '经度' + lng + ',纬度' + lat;
+                        }
+                        this.submitClock(lng, lat, address);
+                    });
+                });
+            },
+
+            /**
+             * 最终提交打卡数据
+             */
+            submitClock(lng, lat, address) {
+                const record = {
+                    jobNo: this.user.jobNo || 'S001',
+                    clockType: parseInt(this.clockType),
+                    longitude: lng,
+                    latitude: lat,
+                    address: address,
+                    faceUrl: 'http://example.com/face.jpg'
+                };
+                axios.post('/api/record/clock', record).then(res => {
+                    if (res.data.code === 200) {
+                        this.clockResult = '✅ 打卡成功！位置：' + address + ' 时间：' + new Date().toLocaleString();
+                        this.$message.success('打卡成功');
+                        // 显示地图
+                        this.mapLng = lng;
+                        this.mapLat = lat;
+                        this.mapAddress = address;
+                        this.mapVisible = true;
+                        this.fetchRecords();
+                    } else {
+                        this.$message.error('打卡失败: ' + res.data.msg);
+                    }
+                }).catch(err => {
+                    this.$message.error('请求失败');
+                    console.error(err);
+                });
+            },
+
+            // ==================== 人员管理 CRUD ====================
+
+            editEmp(row) {
+                this.editEmpForm = { ...row };
+                this.showAddEmp = true;
+            },
+
+            saveEmp() {
+                if (this.editEmpForm.id) {
+                    // 修改 → 用 PUT
+                    axios.put('/api/emp/update', this.editEmpForm).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('修改成功');
+                            this.showAddEmp = false;
+                            this.editEmpForm = {};
+                            this.fetchEmpList();
+                        } else {
+                            this.$message.error(res.data.msg || '修改失败');
+                        }
+                    }).catch(err => {
+                        console.error('修改失败:', err);
+                        this.$message.error('修改失败，请检查后端服务');
+                    });
+                } else {
+                    // 新增 → 用 POST
+                    axios.post('/api/emp/add', this.editEmpForm).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('新增成功');
+                            this.showAddEmp = false;
+                            this.editEmpForm = {};
+                            this.fetchEmpList();
+                        } else {
+                            this.$message.error(res.data.msg || '新增失败');
+                        }
+                    }).catch(err => {
+                        console.error('新增失败:', err);
+                        this.$message.error('新增失败，请检查后端服务');
+                    });
+                }
+            },
+
+            deleteEmp(id) {
+                this.$confirm('确认删除？').then(() => {
+                    axios.delete('/api/emp/delete/' + id).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('删除成功');
+                            this.fetchEmpList();
+                        }
+                    });
+                });
+            },
+
+            // ==================== 设备管理 CRUD ====================
+
+            editDevice(row) {
+                this.editDeviceForm = { ...row };
+                this.showAddDevice = true;
+            },
+
+            saveDevice() {
+                if (this.editDeviceForm.id) {
+                    // 修改 → 用 PUT
+                    axios.put('/api/device/update', this.editDeviceForm).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('修改成功');
+                            this.showAddDevice = false;
+                            this.editDeviceForm = {};
+                            this.fetchDeviceList();
+                        } else {
+                            this.$message.error(res.data.msg || '修改失败');
+                        }
+                    }).catch(err => {
+                        console.error('修改失败:', err);
+                        this.$message.error('修改失败，请检查后端服务');
+                    });
+                } else {
+                    // 新增 → 用 POST
+                    axios.post('/api/device/add', this.editDeviceForm).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('新增成功');
+                            this.showAddDevice = false;
+                            this.editDeviceForm = {};
+                            this.fetchDeviceList();
+                        } else {
+                            this.$message.error(res.data.msg || '新增失败');
+                        }
+                    }).catch(err => {
+                        console.error('新增失败:', err);
+                        this.$message.error('新增失败，请检查后端服务');
+                    });
+                }
+            },
+
+            deleteDevice(id) {
+                this.$confirm('确认删除？').then(() => {
+                    axios.delete('/api/device/delete/' + id).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('删除成功');
+                            this.fetchDeviceList();
+                        }
+                    });
+                });
+            },
+
+            // ==================== 奖惩规则 CRUD ====================
+
+            editRule(row) {
+                this.editRuleForm = { ...row };
+                this.showAddRule = true;
+            },
+
+            saveRule() {
+                if (this.editRuleForm.id) {
+                    // 修改 → 用 PUT
+                    axios.put('/api/rule/update', this.editRuleForm).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('修改成功');
+                            this.showAddRule = false;
+                            this.editRuleForm = {};
+                            this.fetchRuleList();
+                        }
+                    });
+                } else {
+                    // 新增 → 用 POST
+                    axios.post('/api/rule/add', this.editRuleForm).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('新增成功');
+                            this.showAddRule = false;
+                            this.editRuleForm = {};
+                            this.fetchRuleList();
+                        }
+                    });
+                }
+            },
+
+            deleteRule(id) {
+                this.$confirm('确认删除？').then(() => {
+                    axios.delete('/api/rule/delete/' + id).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('删除成功');
+                            this.fetchRuleList();
+                        }
+                    });
+                });
+            },
+
+            // ==================== 报表 ====================
+
+            fetchReport() {
+                if (!this.reportJobNo || !this.reportMonth) {
+                    this.$message.warning('请输入工号和月份');
+                    return;
+                }
+                axios.get('/api/report/monthly', {
+                    params: { jobNo: this.reportJobNo, month: this.reportMonth }
+                }).then(res => {
+                    this.reportData = res.data.data || [];
+                    console.log('报表数据:', this.reportData);
+                });
+            },
+
+            // ==================== 地图对话框 ====================
+
+            initMap() {
+                if (typeof AMap === 'undefined') {
+                    this.$message.error('高德地图未加载');
+                    return;
+                }
+                if (this.mapInstance) {
+                    this.mapInstance.destroy();
+                    this.mapInstance = null;
+                }
+                const map = new AMap.Map('mapContainer', {
+                    center: [this.mapLng, this.mapLat],
+                    zoom: 16,
+                    mapStyle: 'amap://styles/whitesmoke'
+                });
+                const marker = new AMap.Marker({
+                    position: [this.mapLng, this.mapLat],
+                    title: '打卡位置',
+                    animation: 'AMAP_ANIMATION_DROP'
+                });
+                marker.setMap(map);
+                const info = new AMap.InfoWindow({
+                    content: '<div style="padding:5px;"><strong>打卡位置</strong><br>' + this.mapAddress + '</div>',
+                    offset: new AMap.Pixel(0, -30)
+                });
+                info.open(map, [this.mapLng, this.mapLat]);
+                this.mapInstance = map;
+                setTimeout(() => { map.resize(); }, 300);
+            },
+
+            destroyMap() {
+                if (this.mapInstance) {
+                    this.mapInstance.destroy();
+                    this.mapInstance = null;
+                }
+            },
+
+            // ==================== 格式化函数 ====================
+
+            formatType(row) {
+                return { 1: '上班', 2: '下班', 3: '外勤' }[row.clockType] || '';
+            },
+
+            formatStatus(row) {
+                return { 1: '正常', 2: '迟到', 3: '旷工', 4: '早退' }[row.attStatus] || '';
+            },
+
+            formatDeviceStatus(row) {
+                return { 0: '离线', 1: '在线', 2: '故障' }[row.status] || '';
+            },
+
+            formatRuleType(row) {
+                return { 1: '迟到', 2: '早退', 3: '缺卡', 4: '旷工', 5: '全勤' }[row.ruleType] || '';
+            }
+        }
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+server:
+  port: 8080
+search:
+  api:
+    key: ${SEARCH_API_KEY:}
+
+spring:
+  config:
+    import: optional:file:./.env[.properties]
+  ai:
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY:}
+      base-url: https://dashscope.aliyuncs.com
+      http:
+        connect-timeout: 30000   # 连接超时 30 秒
+        read-timeout: 60000      # 读取超时 60 秒
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/biz_attendance?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+
+  # Redis 配置（如果后续需要使用，取消注释）
+  # redis:
+  #   host: localhost
+  #   port: 6379
+  #   database: 0
+
+milvus:
+  host: localhost
+  port: 19530
+  database: default
+  collection-name: knowledge_base
+  embedding-dim: 1536
+
+mybatis-plus:
+  configuration:
+    # 开启日志（方便调试 SQL，生产环境可关闭）
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    # 开启下划线转驼峰（例如：job_no → jobNo）
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      # 全局主键策略：自增
+      id-type: auto
+      # 逻辑删除配置（如果使用）
+      
+  # 扫描实体类包路径（如果实体类有 @TableName 注解，可自动识别）
+  # type-aliases-package: com.attendance.entity

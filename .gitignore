@@ -1,0 +1,27 @@
+# Build output
+demo/target/
+vite/node_modules/
+vite/dist/
+vite/dist-ssr/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# Local secrets / config
+.env
+.env.local
+.env.*.local
+application-local.yml
+application-local.yaml
+
+# Runtime data
+demo/faces/
+demo/uploads/
+
+# OS
+.DS_Store
+Thumbs.db
