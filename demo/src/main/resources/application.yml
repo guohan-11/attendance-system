@@ -4,17 +4,22 @@ search:
   api:
     key: ${SEARCH_API_KEY:}
 
+app:
+  ai:
+    # 使用 DeepSeek 的 OpenAI 兼容接口；密钥只放在本地 .env，不要提交
+    enabled: ${DEEPSEEK_ENABLED:false}
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+    timeout-seconds: ${DEEPSEEK_TIMEOUT_SECONDS:60}
+
 spring:
   config:
     import: optional:file:./.env[.properties]
   ai:
     dashscope:
-      enabled: ${DASHSCOPE_ENABLED:false}
-      api-key: ${DASHSCOPE_API_KEY:}
-      base-url: https://dashscope.aliyuncs.com
-      http:
-        connect-timeout: 30000   # 连接超时 30 秒
-        read-timeout: 60000      # 读取超时 60 秒
+      # 项目已经改用 DeepSeek，关闭旧的 DashScope 自动配置
+      enabled: false
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/attendance_clean?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
     username: ${DB_USERNAME:root}

@@ -2,9 +2,17 @@
 
 一个课程项目：Spring Boot 后端 + Vue 3 前端，支持员工/部门管理、人脸录入与打卡、考勤记录、报表统计，以及基于大模型的考勤助手和文档问答（关键词检索片段后交给模型回答）。
 
+## 项目截图
+
+![AI 助手查询考勤](docs/screenshots/ai-assistant.png)
+
+![知识库文档问答](docs/screenshots/knowledge-qa.png)
+
+![考勤报表](docs/screenshots/report.png)
+
 ## 技术栈
 
-- 后端：Spring Boot 3.2、MyBatis-Plus、MySQL 8、OpenCV DNN（JavaCV，YuNet 检测 + SFace 特征）人脸识别、Spring AI
+- 后端：Spring Boot 3.2、MyBatis-Plus、MySQL 8、OpenCV DNN（JavaCV，YuNet 检测 + SFace 特征）人脸识别、DeepSeek 大模型（OpenAI 兼容接口）
 - 前端：Vue 3、Vite、Element Plus、Axios
 
 ## 目录
@@ -33,8 +41,8 @@ sql/      建表脚本与考勤演示数据
    ```powershell
    cd demo
    Copy-Item .env.example .env
-   # 编辑 .env：必填 DB_PASSWORD；DASHSCOPE_API_KEY、SEARCH_API_KEY 可选
-   # 如需启用 AI 助手/知识库问答，填写 DASHSCOPE_API_KEY 并把 DASHSCOPE_ENABLED 改为 true
+   # 编辑 .env：必填 DB_PASSWORD；DEEPSEEK_API_KEY、SEARCH_API_KEY 可选
+   # 如需启用 AI 助手/知识库问答，填写 DEEPSEEK_API_KEY 并把 DEEPSEEK_ENABLED 改为 true
    ```
 
 3. 启动后端（在 `demo` 目录执行，人脸图片目录 `demo/faces/` 依赖当前工作目录）：
@@ -68,13 +76,13 @@ sql/      建表脚本与考勤演示数据
 2. 左侧进入“人员管理”，应看到 5 名演示员工；进入“设备管理”，应看到 3 台设备。
 3. 进入“报表”，工号 `S001`、月份 `2026-12`，应返回：总次数 18、正常 12、迟到 2、旷工 2。
 4. 人脸打卡需要先在“人员管理”里点“注册人脸”，正对摄像头拍照；建议给同一个人多注册几张不同角度的照片。打卡时会先用 YuNet 检测正脸、再用 SFace 特征与已注册照片比对，只有相似度达到阈值才通过；没有正脸或不是已登记人员都会提示失败，不会提交打卡记录。可通过弹窗中的“相似度”查看匹配程度。
-5. “AI 助手”和“知识库问答”需要配置 `DASHSCOPE_API_KEY` 并将 `DASHSCOPE_ENABLED=true`；不配置不影响其他功能。搜索类问题还需要 `SEARCH_API_KEY`。
+5. “AI 助手”和“知识库问答”需要配置 `DEEPSEEK_API_KEY` 并将 `DEEPSEEK_ENABLED=true`；不配置不影响其他功能。AI 助手会把员工信息/考勤统计工具交给模型调用；联网搜索需要另外配置 `SEARCH_API_KEY`。
 
 ## 知识库问答说明
 
 - 支持上传 PDF、DOCX、XLSX、PPTX、TXT、MD 等文本类文档，原文保存在 `knowledge_document` 表。
 - 提问时后端会把文档按约 500 字分块（50 字重叠），先用关键词重叠度选出最相关的 Top 3 片段，再交给大模型回答；回答中会标注引用片段编号和文件名。
-- 当前**没有使用向量数据库或 embedding**，`application.yml` 中也没有 Milvus 配置。配置 `DASHSCOPE_API_KEY` 并设置 `DASHSCOPE_ENABLED=true` 后才能生成回答；未配置时上传功能仍可用，提问会提示“知识库问答未启用”。
+- 当前**没有使用向量数据库或 embedding**，`application.yml` 中也没有 Milvus 配置。配置 `DEEPSEEK_API_KEY` 并设置 `DEEPSEEK_ENABLED=true` 后，会把检索到的片段交给 DeepSeek 生成回答；未配置时上传功能仍可用，提问会提示“知识库问答未启用”。
 - 该实现适合课程演示和中小规模文档；需要语义检索时再升级为 embedding + 向量库。
 
 ## 人脸识别说明

@@ -16,7 +16,7 @@ public class AiAssistantController {
     @GetMapping("/ask")
     public Result ask(@RequestParam String question) {
         if (aiAssistantService == null) {
-            return Result.error("AI 助手未启用，请在 demo/.env 中配置 DASHSCOPE_API_KEY 并将 DASHSCOPE_ENABLED 设为 true");
+            return Result.error("AI 助手未启用，请在 demo/.env 中配置 DEEPSEEK_API_KEY 并将 DEEPSEEK_ENABLED 设为 true");
         }
         try {
             String answer = aiAssistantService.askQuestion(question);
