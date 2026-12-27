@@ -10,6 +10,16 @@
 
 ![考勤报表](docs/screenshots/report.png)
 
+### 更多界面
+
+| 登录 | 人员管理 |
+| --- | --- |
+| ![登录](docs/screenshots/login.png) | ![人员管理](docs/screenshots/employees.png) |
+| 人脸注册 | 考勤打卡 |
+| ![人脸注册](docs/screenshots/face-register.png) | ![考勤打卡](docs/screenshots/clock.png) |
+| 我的打卡记录 | 考勤报表（员工 S004） |
+| ![我的打卡记录](docs/screenshots/records.png) | ![考勤报表](docs/screenshots/report-s004.png) |
+
 ## 技术栈
 
 - 后端：Spring Boot 3.2、MyBatis-Plus、MySQL 8、OpenCV DNN（JavaCV，YuNet 检测 + SFace 特征）人脸识别、DeepSeek 大模型（OpenAI 兼容接口）
