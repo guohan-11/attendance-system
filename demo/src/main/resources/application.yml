@@ -30,13 +30,6 @@ spring:
   #   port: 6379
   #   database: 0
 
-milvus:
-  host: localhost
-  port: 19530
-  database: default
-  collection-name: knowledge_base
-  embedding-dim: 1536
-
 mybatis-plus:
   configuration:
     # 开启日志（方便调试 SQL，生产环境可关闭）

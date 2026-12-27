@@ -33,8 +33,8 @@ public class KnowledgeController {
             if (!isSupportedFileType(fileName)) {
                 return Result.error("不支持的文件格式，请上传 PDF、DOCX、XLSX、TXT、MD 等");
             }
-            int chunkCount = documentParseService.parseAndStoreDocument(file, userId);
-            return Result.success("上传成功，已生成 " + chunkCount + " 个知识块");
+            documentParseService.parseAndStoreDocument(file, userId);
+            return Result.success("上传成功，问答时会自动分块并检索相关片段");
         } catch (Exception e) {
             e.printStackTrace();
             return Result.error("文档解析失败：" + e.getMessage());

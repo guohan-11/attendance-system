@@ -1,6 +1,6 @@
 <template>
   <div class="knowledge-container">
-    <h2>📚 知识库管理</h2>
+    <h2>📚 文档知识库</h2>
 
     <!-- ====== 上传区域 ====== -->
     <el-card class="upload-card">
@@ -26,7 +26,8 @@
         </div>
         <template #tip>
           <div class="el-upload__tip">
-            支持 PDF、DOCX、TXT、MD、XLSX、PPTX 格式，单个文件不超过 10MB
+            支持 PDF、DOCX、TXT、MD、XLSX、PPTX 格式，单个文件不超过 10MB。<br />
+            上传后文档会按约 500 字分块；提问时先用关键词检索最相关的片段，再交给大模型回答。
           </div>
         </template>
       </el-upload>
@@ -38,7 +39,7 @@
     <!-- ====== 问答区域 ====== -->
     <el-card class="qa-card">
       <template #header>
-        <span>💬 知识库问答</span>
+        <span>💬 文档问答</span>
       </template>
       <div class="qa-input">
         <el-input
