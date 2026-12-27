@@ -55,6 +55,9 @@ public class RecordController {
 
     @GetMapping("/all")
     public Result getAllRecords() {
-        return Result.success(recordService.list());
+        List<AttRecord> list = recordService.lambdaQuery()
+                .orderByDesc(AttRecord::getClockTime)
+                .list();
+        return Result.success(list);
     }
 }

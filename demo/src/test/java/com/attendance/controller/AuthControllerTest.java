@@ -1,6 +1,8 @@
 package com.attendance.controller;
 
+import com.attendance.entity.Emp;
 import com.attendance.entity.SysUser;
+import com.attendance.service.EmpService;
 import com.attendance.service.SysUserService;
 import com.attendance.vo.LoginVo;
 import com.attendance.vo.Result;
@@ -21,6 +23,9 @@ class AuthControllerTest {
     @Mock
     private SysUserService userService;
 
+    @Mock
+    private EmpService empService;
+
     @InjectMocks
     private AuthController authController;
 
@@ -30,11 +35,16 @@ class AuthControllerTest {
         user.setUsername("admin");
         user.setPassword("123456");
         when(userService.getByUsername("admin")).thenReturn(user);
+        Emp emp = new Emp();
+        emp.setJobNo("admin");
+        when(empService.getByJobNo("admin")).thenReturn(emp);
 
         Result result = authController.login(login("admin", "123456"));
 
         assertEquals(200, result.getCode());
         assertSame(user, result.getData());
+        assertEquals("admin", user.getJobNo());
+        assertNull(user.getPassword());
     }
 
     @Test

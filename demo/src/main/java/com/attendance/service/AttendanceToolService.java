@@ -44,7 +44,7 @@ public class AttendanceToolService {
      * ✅ 修正点1：isEmpty() 括号修正
      * ✅ 修正点2：apply 方法参数修正
      */
-    @Tool(description = "查询指定员工某个月的考勤记录，返回每日打卡状态（正常/迟到/旷工/早退）")
+    @Tool(description = "查询指定员工某个月的考勤记录，返回打卡统计（正常/迟到/旷工/早退/外勤）")
     public String getAttendanceRecords(
             @ToolParam(description = "员工工号，如 user01") String jobNo,
             @ToolParam(description = "月份，格式 yyyy-MM，如 2026-07") String month) {
@@ -70,13 +70,15 @@ public class AttendanceToolService {
         }
 
         // 统计汇总
-        long normal = records.stream().filter(r -> r.getAttStatus() != null && r.getAttStatus() == 1).count();
+        long normal = records.stream().filter(r -> r.getAttStatus() != null && r.getAttStatus() == 1
+                && r.getClockType() != null && (r.getClockType() == 1 || r.getClockType() == 2)).count();
         long late = records.stream().filter(r -> r.getAttStatus() != null && r.getAttStatus() == 2).count();
         long absent = records.stream().filter(r -> r.getAttStatus() != null && r.getAttStatus() == 3).count();
         long early = records.stream().filter(r -> r.getAttStatus() != null && r.getAttStatus() == 4).count();
+        long external = records.stream().filter(r -> r.getClockType() != null && r.getClockType() == 3).count();
 
-        return String.format("%s 在 %s 共打卡 %d 次，其中正常 %d 次，迟到 %d 次，旷工 %d 次，早退 %d 次",
-                jobNo, month, records.size(), normal, late, absent, early);
+        return String.format("%s 在 %s 共打卡 %d 次，其中正常 %d 次，迟到 %d 次，旷工 %d 次，早退 %d 次，外勤 %d 次",
+                jobNo, month, records.size(), normal, late, absent, early, external);
     }
 
     /**

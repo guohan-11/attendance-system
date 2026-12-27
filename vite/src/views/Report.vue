@@ -15,6 +15,8 @@
       <el-table-column prop="normal" label="正常"></el-table-column>
       <el-table-column prop="late" label="迟到"></el-table-column>
       <el-table-column prop="absent" label="旷工"></el-table-column>
+      <el-table-column prop="early" label="早退"></el-table-column>
+      <el-table-column prop="external" label="外勤"></el-table-column>
       <el-table-column prop="total" label="总次数"></el-table-column>
     </el-table>
   </div>
