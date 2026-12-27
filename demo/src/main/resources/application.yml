@@ -9,13 +9,14 @@ spring:
     import: optional:file:./.env[.properties]
   ai:
     dashscope:
+      enabled: ${DASHSCOPE_ENABLED:false}
       api-key: ${DASHSCOPE_API_KEY:}
       base-url: https://dashscope.aliyuncs.com
       http:
         connect-timeout: 30000   # 连接超时 30 秒
         read-timeout: 60000      # 读取超时 60 秒
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/biz_attendance?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
+    url: ${DB_URL:jdbc:mysql://localhost:3306/attendance_clean?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver

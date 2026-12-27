@@ -15,7 +15,7 @@ public class KnowledgeController {
     @Autowired
     private DocumentParseService documentParseService;
 
-    @Autowired
+    @Autowired(required = false)
     private KnowledgeQaService knowledgeQaService;
 
     /**
@@ -46,6 +46,9 @@ public class KnowledgeController {
      */
     @GetMapping("/ask")
     public Result askKnowledge(@RequestParam String question) {
+        if (knowledgeQaService == null) {
+            return Result.error("知识库问答未启用，请在 demo/.env 中配置 DASHSCOPE_API_KEY 并将 DASHSCOPE_ENABLED 设为 true");
+        }
         try {
             String answer = knowledgeQaService.askKnowledge(question);
             return Result.success(answer);

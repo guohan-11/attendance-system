@@ -3,11 +3,13 @@ package com.attendance.service;
 import com.attendance.entity.KnowledgeDocument;
 import com.attendance.mapper.KnowledgeDocumentMapper;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 
 @Service
+@ConditionalOnProperty(name = "spring.ai.dashscope.enabled", havingValue = "true")
 public class KnowledgeQaService {
 
     private final ChatClient chatClient;

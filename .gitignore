@@ -1,5 +1,6 @@
 # Build output
 demo/target/
+demo/build-log.txt
 vite/node_modules/
 vite/dist/
 vite/dist-ssr/

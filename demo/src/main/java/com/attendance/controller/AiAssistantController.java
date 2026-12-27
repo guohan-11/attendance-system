@@ -9,12 +9,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/ai")
 public class AiAssistantController {
 
-    @Autowired
+    @Autowired(required = false)
     private AiAssistantService aiAssistantService;
 
     // ✅ 改为 @RequestParam，前端用 GET 请求传参
     @GetMapping("/ask")
     public Result ask(@RequestParam String question) {
+        if (aiAssistantService == null) {
+            return Result.error("AI 助手未启用，请在 demo/.env 中配置 DASHSCOPE_API_KEY 并将 DASHSCOPE_ENABLED 设为 true");
+        }
         try {
             String answer = aiAssistantService.askQuestion(question);
             return Result.success(answer);
