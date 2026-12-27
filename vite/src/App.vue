@@ -1,5 +1,5 @@
 <template>
-  <el-container>
+  <el-container direction="vertical">
     <Header v-if="isLoggedIn" />
     <el-container>
       <Sidebar v-if="isLoggedIn" />
