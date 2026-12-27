@@ -44,8 +44,6 @@ const mapLat = ref(0)
 const mapAddress = ref('')
 const mapInstance = ref(null)
 
-const user = JSON.parse(localStorage.getItem('user')) || {}
-
 // ========== 打卡主入口：人脸识别 + 定位打卡 ==========
 const doClock = async () => {
   if (isRecognizing.value) return
@@ -96,19 +94,24 @@ const doClock = async () => {
             headers: { 'Content-Type': 'multipart/form-data' }
           })
           if (res.code === 200) {
-            clockResult.value = '✅ ' + res.msg
+            const recognized = res.data || {}
+            if (!recognized.jobNo) {
+              ElMessage.error('人脸识别结果缺少工号')
+              clockResult.value = '❌ 人脸识别结果异常'
+              clockResultType.value = 'error'
+              return
+            }
+            clockResult.value = '✅ ' + res.msg + '，正在获取位置...'
             clockResultType.value = 'success'
             ElMessage.success('人脸识别成功，正在获取位置...')
-            // ✅ 人脸识别成功，继续定位打卡
-            doLocationClock()
+            // ✅ 人脸识别成功，用识别出的工号定位打卡
+            doLocationClock(recognized.jobNo)
           } else {
             clockResult.value = '❌ ' + res.msg
             clockResultType.value = 'error'
-            ElMessage.error(res.msg)
           }
         } catch (err) {
-          ElMessage.error('人脸识别请求失败')
-          clockResult.value = '❌ 识别失败，请重试'
+          clockResult.value = '❌ ' + (err.message || '人脸识别失败，请重试')
           clockResultType.value = 'error'
         }
       }, 'image/jpeg')
@@ -117,17 +120,17 @@ const doClock = async () => {
     ElMessage.error('摄像头打开失败: ' + err.message)
     showClockCamera.value = false
     isRecognizing.value = false
-    // 降级：直接定位打卡
-    ElMessage.warning('已跳过人脸识别，直接定位打卡')
-    doLocationClock()
+    // 摄像头打不开时不再降级提交打卡，避免无脸也能成功
+    clockResult.value = '❌ 摄像头无法打开，未提交打卡'
+    clockResultType.value = 'error'
   }
 }
 
 // ========== 定位打卡 ==========
-const doLocationClock = () => {
+const doLocationClock = (jobNo) => {
   if (typeof AMap === 'undefined') {
     ElMessage.warning('高德地图未加载，使用模拟位置')
-    submitClock(117.085217, 39.094213, '模拟地址')
+    submitClock(117.085217, 39.094213, '模拟地址', jobNo)
     return
   }
   AMap.plugin('AMap.Geolocation', () => {
@@ -139,16 +142,16 @@ const doLocationClock = () => {
       if (status === 'complete') {
         const lng = result.position.getLng()
         const lat = result.position.getLat()
-        reverseGeocode(lng, lat)
+        reverseGeocode(lng, lat, jobNo)
       } else {
         ElMessage.error('定位失败: ' + result.message)
-        submitClock(116.397, 39.908, '默认地址')
+        submitClock(116.397, 39.908, '默认地址', jobNo)
       }
     })
   })
 }
 
-const reverseGeocode = (lng, lat) => {
+const reverseGeocode = (lng, lat, jobNo) => {
   AMap.plugin('AMap.Geocoder', () => {
     const geocoder = new AMap.Geocoder({ city: '全国' })
     geocoder.getAddress([lng, lat], (status, result) => {
@@ -158,14 +161,19 @@ const reverseGeocode = (lng, lat) => {
       } else {
         address = '经度' + lng + ',纬度' + lat
       }
-      submitClock(lng, lat, address)
+      submitClock(lng, lat, address, jobNo)
     })
   })
 }
 
-const submitClock = async (lng, lat, address) => {
+const submitClock = async (lng, lat, address, jobNo) => {
+  if (!jobNo) {
+    clockResult.value = '❌ 缺少人脸识别工号，未提交打卡'
+    clockResultType.value = 'error'
+    return
+  }
   const record = {
-    jobNo: user.jobNo || 'S001',
+    jobNo: jobNo,
     clockType: parseInt(clockType.value),
     longitude: lng,
     latitude: lat,

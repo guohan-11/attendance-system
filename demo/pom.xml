@@ -178,6 +178,7 @@
                     <include>**/*.xml</include>
                     <include>static/**/*</include>
                     <include>templates/**/*</include>
+                    <include>models/**/*</include>
                 </includes>
             </resource>
         </resources>

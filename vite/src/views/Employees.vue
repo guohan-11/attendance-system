@@ -166,8 +166,9 @@ const captureAndRegister = async () => {
         registerResult.value = '❌ ' + res.msg
       }
     } catch (err) {
-      ElMessage.error('注册请求失败')
-      registerResult.value = '❌ 注册失败，请重试'
+      const msg = err.message || '注册请求失败'
+      ElMessage.error(msg)
+      registerResult.value = '❌ ' + msg
     }
     isRegistering.value = false
   }, 'image/jpeg')
